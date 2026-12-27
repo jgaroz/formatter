@@ -17,7 +17,10 @@
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
     "e2e": "playwright test",
-    "check": "npm run lint && npm run typecheck && npm run coverage && npm run build"
+    "check": "npm run lint && npm run typecheck && npm run coverage && npm run build",
+    "setup": "npm ci && npx playwright install chromium",
+    "verify": "npm run check && npm run e2e",
+    "docs:capturas": "npm run build && node scripts/screenshots.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

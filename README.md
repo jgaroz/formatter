@@ -4,6 +4,9 @@ Formatea, valida, convierte y genera ficheros, y **aprende formatos nuevos a par
 Es una aplicación web instalable (PWA): funciona en Windows, macOS, Linux, Android e iOS desde el navegador,
 también sin conexión. Los ficheros se procesan en tu equipo; solo salen de él si usas el modo IA.
 
+**Úsala:** https://jgaroz.github.io/formatter/ · **[Manual con capturas](docs/manual.md)** ·
+**[Harness para desarrollo y agentes](docs/harness.md)**
+
 ## Qué hace
 
 | Sección | Para qué |
@@ -133,4 +136,6 @@ src/storage   biblioteca, ajustes y ejemplos
 src/files     apertura y guardado de ficheros
 src/ui        interfaz React
 tests, e2e    pruebas unitarias y de navegador
+docs          manual y documentación del harness
+scripts       generación de las capturas
 ```
