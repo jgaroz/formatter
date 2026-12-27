@@ -26,6 +26,9 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(() => expect(errors).toEqual([]));
 
 test('embellece, valida y convierte', async ({ page }) => {
+  await fill(page, 'Origen', '7');
+  await expect(page.getByText('1 línea · 1 carácter').first()).toBeVisible();
+
   await fill(page, 'Origen', '{"nombre":"Ana","id":12345678901234567890}');
   await expect(editor(page, 'Resultado')).toContainText('"id": 12345678901234567890');
   await expect(page.getByText('Válido', { exact: true })).toBeVisible();

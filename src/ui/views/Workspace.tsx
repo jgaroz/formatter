@@ -20,6 +20,11 @@ function Preview({ source, format }: { source: string; format: string }) {
   return <iframe className="preview" title="Vista previa" sandbox="" srcDoc={`<!DOCTYPE html>${csp}<meta charset="utf-8">${style}${body}`} />;
 }
 
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** Tamaño de un texto para el pie de los editores. */
+const size = (text: string) =>
+  `${count(text ? text.split('\n').length : 0, 'línea', 'líneas')} · ${count(text.length, 'carácter', 'caracteres')}`;
+
 export function Workspace() {
   const { formats, settings, notify, go, intent, view } = useApp();
   const [text, setText] = useState('');
@@ -265,7 +270,7 @@ export function Workspace() {
               )}
               <span>{sourceDef?.name ?? 'Texto'}{source === 'auto' && text ? ' (detectado)' : ''}</span>
               <span>
-                {text ? text.split('\n').length : 0} líneas · {text.length} caracteres
+                {size(text)}
               </span>
             </>
           }
@@ -315,7 +320,7 @@ export function Workspace() {
             <>
               <span>{outputDef?.name ?? 'Texto'}</span>
               <span>
-                {output ? output.split('\n').length : 0} líneas · {output.length} caracteres
+                {size(output)}
               </span>
               {edited !== null && <span className="badge">Editado a mano</span>}
             </>
