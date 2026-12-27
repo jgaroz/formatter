@@ -52,12 +52,31 @@ jobs:
           name: playwright-report
           path: playwright-report
 
-  # La publicación solo se activa con la variable de repositorio ENABLE_PAGES=true
-  # (GitHub Pages en un repositorio privado requiere un plan de pago).
+  # Publica solo si Pages está activado con origen «GitHub Actions»; si no, el CI sigue en verde.
+  pages:
+    name: Comprobar GitHub Pages
+    needs: [calidad, e2e]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: read
+    outputs:
+      activo: ${{ steps.estado.outputs.activo }}
+    steps:
+      - id: estado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" = "workflow" ]; then
+            echo "activo=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No se publica: activa Settings → Pages → Source: GitHub Actions y vuelve a ejecutar el CI."
+          fi
+
   desplegar:
     name: Publicar en GitHub Pages
-    needs: [calidad, e2e]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.ENABLE_PAGES == 'true'
+    needs: pages
+    if: needs.pages.outputs.activo == 'true'
     runs-on: ubuntu-latest
     permissions:
       pages: write

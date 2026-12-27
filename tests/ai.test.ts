@@ -21,7 +21,7 @@ vi.mock('@anthropic-ai/sdk', () => {
 import Anthropic from '@anthropic-ai/sdk';
 import { describeAiError, formatWithAi, proposalToSpec, proposeSpec } from '../src/ai/claude';
 
-const settings = { apiKey: 'sk-test', model: 'claude-opus-5-6' };
+const settings = { apiKey: `prueba-${Date.now()}`, model: 'claude-opus-5-6' };
 const reply = (text: string, stop_reason = 'end_turn') => ({
   finalMessage: async () => ({ stop_reason, content: [{ type: 'text', text }] }),
 });

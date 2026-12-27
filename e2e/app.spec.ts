@@ -114,6 +114,7 @@ test('propone un formato con IA (API simulada)', async ({ page }) => {
     footer: '',
     aiInstructions: '',
   };
+  const credencial = `prueba-${Date.now()}`;
   let headers: Record<string, string> = {};
   await page.route('https://api.anthropic.com/**', async (route) => {
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
@@ -134,7 +135,7 @@ test('propone un formato con IA (API simulada)', async ({ page }) => {
   });
 
   await page.getByRole('button', { name: 'Ajustes' }).click();
-  await page.getByLabel('Clave de API').fill('sk-ant-de-prueba');
+  await page.getByLabel('Clave de API').fill(credencial);
   await page.getByRole('button', { name: 'Aprender', exact: true }).first().click();
   await page.getByLabel('Nombre del formato').fill('Saludo');
   await fill(page, 'Entrada 1', 'Ana\nLuis');
@@ -143,9 +144,9 @@ test('propone un formato con IA (API simulada)', async ({ page }) => {
 
   await expect(page.getByText('Cada línea es un nombre.')).toBeVisible();
   await expect(page.getByText('Coincide', { exact: true })).toBeVisible();
-  expect(headers['authorization']).toBe('Bearer sk-ant-de-prueba');
+  expect(headers['authorization']).toBe(`Bearer ${credencial}`);
   // La clave no se guarda en disco si no se pide.
-  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('sk-ant');
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(credencial);
 });
 
 test('se instala como aplicación y funciona sin conexión', async ({ page, context }) => {

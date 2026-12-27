@@ -116,8 +116,10 @@ Las pruebas del modo IA usan una API simulada.
 ### Publicar en GitHub Pages
 
 1. **Settings → Pages → Source: GitHub Actions**.
-2. **Settings → Secrets and variables → Actions → Variables**: crea `ENABLE_PAGES` con valor `true`.
-3. Lanza el workflow CI sobre `main`.
+2. **Actions → CI → Run workflow** sobre `main`.
+
+Desde entonces cada cambio en `main` se publica solo. La web queda en `https://<usuario>.github.io/formatter/`
+y no necesita Node: son ficheros estáticos.
 
 En un repositorio privado, Pages requiere un plan de pago de GitHub, y el sitio publicado es accesible públicamente
 salvo en GitHub Enterprise Cloud.

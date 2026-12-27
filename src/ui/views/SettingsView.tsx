@@ -46,7 +46,7 @@ export function SettingsView() {
             autoComplete="off"
             spellCheck={false}
             value={settings.apiKey}
-            placeholder="sk-ant-…"
+            placeholder="Pega aquí tu clave"
             onChange={(e) => updateSettings({ apiKey: e.target.value.trim() })}
           />
         </label>
