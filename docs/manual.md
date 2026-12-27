@@ -109,7 +109,7 @@ Con **Usar en el editor**, el formato queda seleccionado como origen y destino. 
 ### Desde un formato
 
 En **Generar**, elige el formato, cuántos registros quieres y una semilla (la misma semilla repite el resultado).
-Obtienes un fichero de origen y su salida. Los campos ignorados (`{_}`) se rellenan con un guion.
+Obtienes un fichero de origen y su salida. Los campos ignorados (`{_}`) repiten valores de tus ejemplos.
 
 ![Ficheros generados a partir de un formato](img/10-generar-formato.png)
 
@@ -120,7 +120,7 @@ En la pestaña **Desde JSON Schema**, pega un esquema (JSON o YAML), elige el fo
 ![Fichero generado a partir de un esquema](img/11-generar-esquema.png)
 
 Debajo puedes **validar** un fichero contra ese esquema, o **inferir** el esquema a partir de un fichero.
-Los mensajes de validación salen en inglés.
+Cada error indica la ruta del dato y la regla que no cumple.
 
 ![Errores al validar un fichero contra el esquema](img/12-validar-esquema.png)
 

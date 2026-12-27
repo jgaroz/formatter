@@ -1,5 +1,5 @@
 /** Ficheros desde JSON Schema: generar datos, validarlos e inferir un esquema. */
-import Ajv from 'ajv';
+import Ajv, { type ErrorObject } from 'ajv';
 import Ajv2019 from 'ajv/dist/2019';
 import Ajv2020 from 'ajv/dist/2020';
 import addFormats from 'ajv-formats';
@@ -162,27 +162,115 @@ export function generateFromSchema(schema: Value, seed: number): Value {
   return new Generator(schema, new Random(seed)).value(schema);
 }
 
+const TYPE_NAMES: Record<string, string> = {
+  string: 'un texto',
+  number: 'un número',
+  integer: 'un número entero',
+  boolean: 'un booleano (true o false)',
+  object: 'un objeto',
+  array: 'una lista',
+  null: 'null',
+};
+
+const show = (value: unknown) => (typeof value === 'string' ? `«${value}»` : JSON.stringify(value));
+
+/** Mensaje en español para cada regla de JSON Schema que puede fallar. */
+function describeError({ instancePath, keyword, params }: ErrorObject): string {
+  const p = params as Record<string, unknown>;
+  const reason = (): string => {
+    switch (keyword) {
+      case 'required':
+        return `falta la propiedad obligatoria ${show(p.missingProperty)}`;
+      case 'type':
+        return `debe ser ${[p.type].flat().join(',').split(',').map((t) => TYPE_NAMES[t] ?? t).join(' o ')}`;
+      case 'enum':
+        return `debe ser uno de estos valores: ${(p.allowedValues as unknown[]).map(show).join(', ')}`;
+      case 'const':
+        return `debe ser exactamente ${show(p.allowedValue)}`;
+      case 'format':
+        return `no tiene el formato ${show(p.format)}`;
+      case 'pattern':
+        return `no cumple el patrón ${show(p.pattern)}`;
+      case 'minimum':
+      case 'maximum':
+      case 'exclusiveMinimum':
+      case 'exclusiveMaximum':
+        return `debe ser ${String(p.comparison)} ${String(p.limit)}`;
+      case 'multipleOf':
+        return `debe ser múltiplo de ${String(p.multipleOf)}`;
+      case 'minLength':
+        return `es demasiado corto (mínimo de caracteres: ${String(p.limit)})`;
+      case 'maxLength':
+        return `es demasiado largo (máximo de caracteres: ${String(p.limit)})`;
+      case 'minItems':
+        return `tiene pocos elementos (mínimo: ${String(p.limit)})`;
+      case 'maxItems':
+      case 'items':
+      case 'additionalItems':
+      case 'unevaluatedItems':
+        return `tiene demasiados elementos (máximo: ${String(p.limit ?? p.len)})`;
+      case 'uniqueItems':
+        return `tiene elementos repetidos (posiciones ${Number(p.j) + 1} y ${Number(p.i) + 1})`;
+      case 'minProperties':
+        return `tiene pocas propiedades (mínimo: ${String(p.limit)})`;
+      case 'maxProperties':
+        return `tiene demasiadas propiedades (máximo: ${String(p.limit)})`;
+      case 'additionalProperties':
+      case 'unevaluatedProperties':
+        return `no se admite la propiedad ${show(p.additionalProperty ?? p.unevaluatedProperty)}`;
+      case 'propertyNames':
+        return `el nombre de propiedad ${show(p.propertyName)} no es válido`;
+      case 'dependencies':
+      case 'dependentRequired':
+        return `si está ${show(p.property)}, falta también ${show(p.missingProperty)}`;
+      case 'contains':
+        return p.maxContains === undefined
+          ? `no contiene suficientes elementos del tipo pedido (mínimo: ${String(p.minContains)})`
+          : `debe contener entre ${String(p.minContains)} y ${String(p.maxContains)} elementos del tipo pedido`;
+      case 'anyOf':
+        return 'no cumple ninguna de las opciones permitidas';
+      case 'oneOf':
+        return 'debe cumplir exactamente una de las opciones permitidas';
+      case 'not':
+        return 'cumple una condición que está prohibida';
+      case 'if':
+        return `no cumple la condición ${show(p.failingKeyword)}`;
+      case 'false schema':
+        return 'no se admite ningún valor aquí';
+      default:
+        return `no cumple la regla ${show(keyword)}`;
+    }
+  };
+  return `${instancePath || '(raíz)'}: ${reason()}`;
+}
+
 export function validateWithSchema(data: Value, schema: Value): Diagnostic[] {
   if (!isObject(schema)) throw new FormatError('El esquema debe ser un objeto JSON Schema');
   const dialect = String(schema.$schema ?? '');
   const Engine = dialect.includes('2020-12') ? Ajv2020 : dialect.includes('2019-09') ? Ajv2019 : Ajv;
   const ajv = new Engine({ allErrors: true, strict: false });
   addFormats(ajv);
-  let validate;
-  try {
-    validate = ajv.compile(schema);
-  } catch (error) {
-    throw new FormatError(`Esquema no válido: ${(error as Error).message}`);
-  }
+  const validate = compile(ajv, schema);
   // Ajv no entiende bigint: se comparan como números.
   const plain = JSON.parse(JSON.stringify(data, (_, v: unknown) => (typeof v === 'bigint' ? Number(v) : v))) as unknown;
   if (validate(plain)) return [];
-  return (validate.errors ?? []).slice(0, 50).map((e) => ({
-    severity: 'error' as const,
-    message: `${e.instancePath || '(raíz)'} ${e.message ?? 'no válido'}${
-      e.params && 'additionalProperty' in e.params ? `: ${String(e.params.additionalProperty)}` : ''
-    }`,
-  }));
+  return (validate.errors ?? []).slice(0, 50).map((e) => ({ severity: 'error' as const, message: describeError(e) }));
+}
+
+/** Compila el esquema; si no es válido, explica por qué en español. */
+function compile(ajv: Ajv, schema: ValueObject) {
+  try {
+    if (ajv.validateSchema(schema)) return ajv.compile(schema);
+  } catch (error) {
+    const { message } = error as Error;
+    const reference = /can't resolve reference (\S+)/.exec(message);
+    if (reference) throw new FormatError(`Esquema no válido: no se encuentra la referencia ${reference[1]}`);
+    const dialect = /no schema with key or ref "([^"]+)"/.exec(message);
+    if (dialect) throw new FormatError(`Esquema no válido: versión de JSON Schema no admitida (${dialect[1]})`);
+    throw new FormatError(`Esquema no válido: no se puede interpretar (${message})`);
+  }
+  const reasons = [...new Set((ajv.errors ?? []).map(describeError))].slice(0, 3);
+  throw new FormatError(`Esquema no válido: ${reasons.join('; ')}`);
 }
 
 /** Esquema aproximado a partir de unos datos de ejemplo. */

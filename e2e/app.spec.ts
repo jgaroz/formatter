@@ -97,7 +97,7 @@ test('genera ficheros desde un formato y desde JSON Schema', async ({ page }) =>
   await expect(editor(page, 'Fichero generado')).toContainText('"email"');
   await fill(page, 'Fichero a validar', '{"id":0}');
   await page.getByRole('button', { name: 'Validar', exact: true }).click();
-  await expect(page.getByText(/must be >= 1/)).toBeVisible();
+  await expect(page.getByText('/id: debe ser >= 1')).toBeVisible();
 });
 
 test('propone un formato con IA (API simulada)', async ({ page }) => {

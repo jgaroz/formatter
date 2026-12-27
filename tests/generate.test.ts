@@ -4,7 +4,7 @@ import { generateFromSchema, inferSchema, validateWithSchema } from '../src/core
 import { Random } from '../src/core/generate/random';
 import { sampleRegex } from '../src/core/generate/regex';
 import { applySpec } from '../src/core/learn/apply';
-import type { FormatSpec } from '../src/core/learn/spec';
+import { validateSpec, type FormatSpec } from '../src/core/learn/spec';
 import type { Value } from '../src/core/model';
 import { SAMPLES } from '../src/storage/samples';
 
@@ -92,8 +92,8 @@ describe('JSON Schema', () => {
 
   it('informa de los incumplimientos', () => {
     const errors = validateWithSchema({ a: 'x', b: 1 }, { type: 'object', properties: { a: { type: 'integer' } }, additionalProperties: false });
-    expect(errors.map((e) => e.message).join(' ')).toContain('/a must be integer');
-    expect(errors.map((e) => e.message).join(' ')).toContain(': b');
+    expect(errors.map((e) => e.message).join(' ')).toContain('/a: debe ser un número entero');
+    expect(errors.map((e) => e.message).join(' ')).toContain('no se admite la propiedad «b»');
   });
 
   it('admite borradores 2019-09 y 2020-12 y rechaza esquemas rotos', () => {
@@ -124,5 +124,75 @@ describe('JSON Schema', () => {
     }
     expect(sampleRegex('(?=a)b', new Random(1))).toBeNull();
     expect(sampleRegex('\\bfoo', new Random(1))).toBeNull();
+  });
+});
+
+describe('huecos ignorados', () => {
+  const spec = validateSpec({
+    name: 'fruta',
+    input: { type: 'lines', pattern: '{producto};{_};{stock:int}' },
+    output: { type: 'data', format: 'json', shape: { $each: { producto: '{producto}', stock: '{stock}' } } },
+  });
+  const middle = (text: string) => text.split('\n').map((line) => line.split(';')[1]);
+
+  it('toman sus valores de los ejemplos', () => {
+    const out = generateFromSpec(spec, { count: 20, seed: 2, examples: ['manzana;1.20;10\npera;0.95;3'] });
+    expect(out.diagnostics).toEqual([]);
+    expect(new Set(middle(out.input))).toEqual(new Set(['1.20', '0.95']));
+  });
+
+  it('se quedan vacíos si en los ejemplos lo estaban', () => {
+    const out = generateFromSpec(spec, { count: 3, seed: 1, examples: ['manzana;;10'] });
+    expect(middle(out.input)).toEqual(['', '', '']);
+  });
+
+  it('sin ejemplos se inventan, sin guiones de relleno', () => {
+    const out = generateFromSpec(spec, { count: 5, seed: 1 });
+    expect(out.diagnostics).toEqual([]);
+    for (const value of middle(out.input)) expect(value).toMatch(/^\p{L}+$/u);
+  });
+});
+
+describe('mensajes de validación en español', () => {
+  const messages = (data: Value, schema: Value) => validateWithSchema(data, schema).map((d) => d.message);
+  const draft2020 = 'https://json-schema.org/draft/2020-12/schema';
+
+  it.each<[string, Value, Value, string]>([
+    ['required', {}, { required: ['alta'] }, '(raíz): falta la propiedad obligatoria «alta»'],
+    ['type múltiple', 1, { type: ['string', 'null'] }, '(raíz): debe ser un texto o null'],
+    ['enum', 'jefa', { enum: ['admin', 'editor'] }, '(raíz): debe ser uno de estos valores: «admin», «editor»'],
+    ['const', 2, { const: 1 }, '(raíz): debe ser exactamente 1'],
+    ['format', 'x', { format: 'email' }, '(raíz): no tiene el formato «email»'],
+    ['pattern', 'x', { pattern: '^\\d+$' }, '(raíz): no cumple el patrón «^\\d+$»'],
+    ['minimum', 0, { minimum: 1 }, '(raíz): debe ser >= 1'],
+    ['multipleOf', 3, { multipleOf: 2 }, '(raíz): debe ser múltiplo de 2'],
+    ['minLength', 'a', { minLength: 2 }, '(raíz): es demasiado corto (mínimo de caracteres: 2)'],
+    ['maxLength', 'abc', { maxLength: 2 }, '(raíz): es demasiado largo (máximo de caracteres: 2)'],
+    ['minItems', [], { minItems: 1 }, '(raíz): tiene pocos elementos (mínimo: 1)'],
+    ['maxItems', [1, 2], { maxItems: 1 }, '(raíz): tiene demasiados elementos (máximo: 1)'],
+    ['uniqueItems', [1, 1], { uniqueItems: true }, '(raíz): tiene elementos repetidos (posiciones 1 y 2)'],
+    ['minProperties', {}, { minProperties: 1 }, '(raíz): tiene pocas propiedades (mínimo: 1)'],
+    ['maxProperties', { a: 1 }, { maxProperties: 0 }, '(raíz): tiene demasiadas propiedades (máximo: 0)'],
+    ['additionalProperties', { b: 1 }, { additionalProperties: false }, '(raíz): no se admite la propiedad «b»'],
+    ['dependencies', { a: 1 }, { dependencies: { a: ['b'] } }, '(raíz): si está «a», falta también «b»'],
+    ['contains', [1], { contains: { type: 'string' } }, '(raíz): no contiene suficientes elementos del tipo pedido (mínimo: 1)'],
+    ['not', 1, { not: { type: 'integer' } }, '(raíz): cumple una condición que está prohibida'],
+    ['if', 1, { if: { type: 'integer' }, then: { minimum: 5 } }, '(raíz): no cumple la condición «then»'],
+    ['false', 1, { properties: {}, allOf: [false] }, '(raíz): no se admite ningún valor aquí'],
+    ['prefixItems', [1, 2], { $schema: draft2020, prefixItems: [{}], items: false }, '(raíz): tiene demasiados elementos (máximo: 1)'],
+    ['unevaluatedProperties', { z: 1 }, { $schema: draft2020, unevaluatedProperties: false }, '(raíz): no se admite la propiedad «z»'],
+  ])('%s', (_, data, schema, expected) => {
+    expect(messages(data, schema)).toContain(expected);
+  });
+
+  it('anyOf y oneOf', () => {
+    expect(messages(1, { anyOf: [{ type: 'string' }] })).toContain('(raíz): no cumple ninguna de las opciones permitidas');
+    expect(messages(1, { oneOf: [{}, {}] })).toContain('(raíz): debe cumplir exactamente una de las opciones permitidas');
+  });
+
+  it('un esquema mal escrito también se explica en español', () => {
+    expect(() => validateWithSchema(1, { type: 'nope' })).toThrow(/Esquema no válido: \/type: debe ser uno de estos valores/);
+    expect(() => validateWithSchema(1, { $ref: '#/no' })).toThrow(/no se encuentra la referencia #\/no/);
+    expect(() => validateWithSchema(1, { $schema: 'https://example.com/otra' })).toThrow(/versión de JSON Schema no admitida/);
   });
 });

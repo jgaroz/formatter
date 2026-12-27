@@ -2,7 +2,7 @@
 import { getFormat } from '../formats';
 import { coerceScalar, FormatError, isObject, type Diagnostic, type Value } from '../model';
 import { applySpec, readInput } from '../learn/apply';
-import { isField, matchPattern, parsePattern, type FieldSegment } from '../learn/pattern';
+import { isField, matchPattern, parsePattern, segmentsToPattern, type FieldSegment, type Segment } from '../learn/pattern';
 import { stringsOf, unflatten } from '../learn/records';
 import type { FormatSpec } from '../learn/spec';
 import { fakeByType, Random } from './random';
@@ -20,13 +20,22 @@ export interface Generated {
   diagnostics: Diagnostic[];
 }
 
+/** Nombre interno de cada hueco `{_}`, para poder recoger sus valores de los ejemplos. */
+const IGNORED = '_ignorado';
+
+const nameIgnored = (segments: Segment[]) =>
+  segments.map((s, i) => (isField(s) && s.field === '_' ? { ...s, field: `${IGNORED}${i}` } : s));
+
 /** Valores observados por campo en las entradas de ejemplo. */
 export function observedValues(spec: FormatSpec, examples: string[]): Map<string, string[]> {
   const out = new Map<string, Set<string>>();
+  const { pattern } = spec.input;
+  const input = pattern ? { ...spec.input, pattern: segmentsToPattern(nameIgnored(parsePattern(pattern))) } : spec.input;
   for (const example of examples) {
-    readInput(spec.input, example).records.forEach((rec, i) => {
+    readInput(input, example).records.forEach((rec, i) => {
       for (const [field, value] of Object.entries(stringsOf(rec, i))) {
-        if (field === '_n' || value === '') continue;
+        // Un hueco ignorado que viene vacío en los ejemplos puede generarse vacío.
+        if (field === '_n' || (value === '' && !field.startsWith(IGNORED))) continue;
         if (!out.has(field)) out.set(field, new Set());
         out.get(field)!.add(value);
       }
@@ -75,21 +84,26 @@ export function generateFromSpec(spec: FormatSpec, options: GenerateOptions): Ge
       text = getFormat(input.format!).serialize(single ? records[0] : records);
     }
   } else {
-    const segments = parsePattern(input.pattern!);
+    const segments = nameIgnored(parsePattern(input.pattern!));
+    // Los huecos ignorados repiten un valor de los ejemplos, así conservan su forma.
+    const ignored = (s: FieldSegment) => {
+      const seen = observed.get(s.field);
+      return seen ? random.pick(seen) : fakeByType(s.type ?? 'word', '', random);
+    };
     const row = () => {
       for (let attempt = 0; attempt < 20; attempt++) {
         const values = new Map<FieldSegment, string>();
         const line = segments
           .map((s) => {
             if (!isField(s)) return s;
-            const v = s.field === '_' ? '-' : value(s.field, s.type);
+            const v = s.field.startsWith(IGNORED) ? ignored(s) : value(s.field, s.type);
             values.set(s, v);
             return v;
           })
           .join('');
         // Se comprueba que la línea se lee con los mismos valores que se escribieron.
         const match = matchPattern(segments, line);
-        if (match.ok && [...values].every(([s, v]) => s.field === '_' || match.values[s.field] === v)) return line;
+        if (match.ok && [...values].every(([s, v]) => s.field.startsWith(IGNORED) || match.values[s.field] === v)) return line;
       }
       throw new FormatError('No se pueden generar datos que encajen sin ambigüedad con el patrón.');
     };
